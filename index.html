@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Polymer Property Predictor</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .input-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #34495e;
+        }
+        input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #bdc3c7;
+            border-radius: 5px;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .results {
+            margin-top: 30px;
+            padding: 20px;
+            border-radius: 5px;
+            background-color: #ecf0f1;
+            display: none;
+        }
+        .property {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #bdc3c7;
+        }
+        .property:last-child {
+            border-bottom: none;
+        }
+        .property-name {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .property-value {
+            color: #3498db;
+            font-weight: bold;
+        }
+        .loading {
+            text-align: center;
+            color: #7f8c8d;
+            display: none;
+        }
+        .error {
+            color: #e74c3c;
+            background-color: #fadbd8;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 20px;
+            display: none;
+        }
+        .info {
+            background-color: #d6eaf8;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        .performance {
+            background-color: #e8f5e9;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 15px;
+            font-size: 14px;
+            text-align: center;
+        }
+        .examples {
+            background-color: #fff3cd;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 20px;
+            font-size: 14px;
+        }
+        .example-smiles {
+            font-family: monospace;
+            background-color: #f8f9fa;
+            padding: 5px;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Polymer Property Predictor</h1>
+        <h2>Competition Winner Model (GNN v12 Residual)</h2>
+        
+        <div class="info">
+            <p>This tool predicts key polymer properties using Graph Neural Network model with residual connections.</p>
+            <p><strong>Model Architecture:</strong> GATv2Conv with 8 attention heads, 384 hidden dimensions, 6 layers</p>
+            <p>Enter a valid SMILES string below to get predictions for Tg, FFV, Tc, Density, and Rg.</p>
+        </div>
+        
+        <div class="input-group">
+            <label for="smiles">SMILES String:</label>
+            <input type="text" id="smiles" placeholder="Enter SMILES string (e.g., [*]CC[*])">
+        </div>
+        
+        <button onclick="predictProperties()">Predict Properties</button>
+        
+        <div class="loading" id="loading">
+            <p>Processing... Please wait</p>
+        </div>
+        
+        <div class="error" id="error"></div>
+        
+        <div class="results" id="results">
+            <h2>Predicted Properties</h2>
+            <div class="property">
+                <span class="property-name">Glass Transition Temperature (Tg):</span>
+                <span class="property-value" id="tg-value">-</span>
+            </div>
+            <div class="property">
+                <span class="property-name">Free Fractional Volume (FFV):</span>
+                <span class="property-value" id="ffv-value">-</span>
+            </div>
+            <div class="property">
+                <span class="property-name">Crystallization Temperature (Tc):</span>
+                <span class="property-value" id="tc-value">-</span>
+            </div>
+            <div class="property">
+                <span class="property-name">Density:</span>
+                <span class="property-value" id="density-value">-</span>
+            </div>
+            <div class="property">
+                <span class="property-name">Radius of Gyration (Rg):</span>
+                <span class="property-value" id="rg-value">-</span>
+            </div>
+            <div class="performance" id="performance-info">
+                Processing time: <span id="processing-time">-</span>
+            </div>
+        </div>
+        
+        <div class="examples">
+            <p><strong>Example SMILES:</strong></p>
+            <p><span class="example-smiles" onclick="fillExample('[*]CC[*]')">[*]CC[*]</span> (Polyethylene)</p>
+            <p><span class="example-smiles" onclick="fillExample('[*]C(C)C[*]')">[*]C(C)C[*]</span> (Polypropylene)</p>
+            <p><span class="example-smiles" onclick="fillExample('[*]c1ccccc1[*]')">[*]c1ccccc1[*]</span> (Polystyrene)</p>
+        </div>
+    </div>
+
+    <script>
+        function fillExample(smiles) {
+            document.getElementById('smiles').value = smiles;
+        }
+        
+        async function predictProperties() {
+            const smilesInput = document.getElementById('smiles');
+            const smiles = smilesInput.value.trim();
+            const loadingElement = document.getElementById('loading');
+            const resultsElement = document.getElementById('results');
+            const errorElement = document.getElementById('error');
+            
+            // Reset UI
+            errorElement.style.display = 'none';
+            resultsElement.style.display = 'none';
+            
+            if (!smiles) {
+                showError('Please enter a SMILES string');
+                return;
+            }
+            
+            // Show loading
+            loadingElement.style.display = 'block';
+            
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ smiles: smiles })
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || 'Prediction failed');
+                }
+                
+                const data = await response.json();
+                displayResults(data.predictions, data.processing_time);
+            } catch (error) {
+                showError(error.message);
+            } finally {
+                loadingElement.style.display = 'none';
+            }
+        }
+        
+        function displayResults(predictions, processingTime) {
+            document.getElementById('tg-value').textContent = predictions.Tg.toFixed(2) + ' K';
+            document.getElementById('ffv-value').textContent = predictions.FFV.toFixed(4);
+            document.getElementById('tc-value').textContent = predictions.Tc.toFixed(2) + ' K';
+            document.getElementById('density-value').textContent = predictions.Density.toFixed(4) + ' g/cm³';
+            document.getElementById('rg-value').textContent = predictions.Rg.toFixed(2) + ' Å';
+            
+            // Display processing time
+            document.getElementById('processing-time').textContent = processingTime;
+            
+            document.getElementById('results').style.display = 'block';
+        }
+        
+        function showError(message) {
+            document.getElementById('error').textContent = message;
+            document.getElementById('error').style.display = 'block';
+        }
+        
+        // Allow Enter key to trigger prediction
+        document.getElementById('smiles').addEventListener('keypress', function(event) {
+            if (event.key === 'Enter') {
+                predictProperties();
+            }
+        });
+    </script>
+</body>
+</html>
